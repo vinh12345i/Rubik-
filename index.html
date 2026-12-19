@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Giải Rubik 3x3</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    h3 { margin: 0; text-align: center; }
+    .palette {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .color-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+    }
+    .color-btn.active { border-color: #38bdf8; transform: scale(1.1); }
+    .net {
+      display: grid;
+      grid-template-columns: repeat(4, auto);
+      grid-template-rows: repeat(3, auto);
+      gap: 6px;
+    }
+    .face {
+      display: grid;
+      grid-template-columns: repeat(3, 24px);
+      grid-template-rows: repeat(3, 24px);
+      gap: 2px;
+      background: #020617;
+      padding: 3px;
+      border-radius: 6px;
+    }
+    .sticker {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid rgba(0,0,0,0.4);
+      cursor: pointer;
+    }
+    .bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button.action {
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 10px;
+      font-weight: 600;
+      background: #38bdf8;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    button.sub { background: #334155; color: #f8fafc; }
+    button.solve { background: #22c55e; color: #052e16; }
+    .result-box {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid #475569;
+      text-align: center;
+    }
+    .moves {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #4ade80;
+      margin: 8px 0;
+      word-spacing: 6px;
+    }
+    .note {
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.5;
+      max-width: 420px;
+      text-align: center;
+    }
+    /* Màu chuẩn */
+    .U { background: #ffffff; } /* Trắng - Trên */
+    .R { background: #ef4444; } /* Đỏ - Phải */
+    .F { background: #22c55e; } /* Xanh lá - Trước */
+    .D { background: #eab308; } /* Vàng - Dưới */
+    .L { background: #f97316; } /* Cam - Trái */
+    .B { background: #3b82f6; } /* Xanh dương - Sau */
+  </style>
+  <!-- Thư viện cubejs hỗ trợ giải Rubik 3x3 bằng thuật toán Kociemba -->
+  <script src="https://unpkg.com/cubejs@1.3.2/lib/cube.js"></script>
+  <script src="https://unpkg.com/cubejs@1.3.2/lib/solve.js"></script>
+</head>
+<body>
+  <h3>Giải Rubik 3×3 (Kociemba)</h3>
+
+  <div class="palette" id="palette">
+    <div class="color-btn U active" data-color="U" title="Trắng (U)"></div>
+    <div class="color-btn R" data-color="R" title="Đỏ (R)"></div>
+    <div class="color-btn F" data-color="F" title="Xanh lá (F)"></div>
+    <div class="color-btn D" data-color="D" title="Vàng (D)"></div>
+    <div class="color-btn L" data-color="L" title="Cam (L)"></div>
+    <div class="color-btn B" data-color="B" title="Xanh dương (B)"></div>
+  </div>
+
+  <!-- Sơ đồ trải phẳng 6 mặt: Trên(U), Trái(L)-Trước(F)-Phải(R)-Sau(B), Dưới(D) -->
+  <div class="net" id="net">
+    <div></div><div class="face" data-face="U"></div><div></div><div></div>
+    <div class="face" data-face="L"></div><div class="face" data-face="F"></div><div class="face" data-face="R"></div><div class="face" data-face="B"></div>
+    <div></div><div class="face" data-face="D"></div><div></div><div></div>
+  </div>
+
+  <div class="bar">
+    <button class="action solve" id="solveBtn">Giải ngay</button>
+    <button class="action sub" id="scrambleBtn">Xáo trộn</button>
+    <button class="action sub" id="resetBtn">Đặt lại</button>
+  </div>
+
+  <div class="result-box">
+    <div id="status" style="font-size:13px; color:#cbd5e1;">Đang khởi tạo bộ giải...</div>
+    <div class="moves" id="moves"></div>
+    <div id="stepCtrl" style="display:none; margin-top:8px;">
+      <button class="action sub" id="prevStep">← Trước</button>
+      <span id="stepText" style="margin:0 10px; font-weight:600;"></span>
+      <button class="action sub" id="nextStep">Tiếp →</button>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>Cách cầm khối Rubik khi giải:</b> Mặt <b>Xanh lá (F)</b> hướng về phía bạn, mặt <b>Trắng (U)</b> hướng lên trên.<br>
+    <b>Ký hiệu:</b> Chữ thường = xoay thuận chiều kim đồng hồ 90° · Dấu <b>'</b> = ngược chiều · Số <b>2</b> = xoay 180°.<br>
+    <i>(Tâm của 6 mặt được cố định sẵn để tránh nhập sai màu)</i>
+  </div>
+
+  <script>
+    const ORDER = ["U", "R", "F", "D", "L", "B"];
+    let selectedColor = "U";
+    let state = {
+      U: Array(9).fill("U"),
+      R: Array(9).fill("R"),
+      F: Array(9).fill("F"),
+      D: Array(9).fill("D"),
+      L: Array(9).fill("L"),
+      B: Array(9).fill("B")
+    };
+    let moveList = [];
+    let stepIdx = 0;
+
+    // Khởi tạo bảng giải
+    setTimeout(() => {
+      Cube.initSolver();
+      document.getElementById("status").textContent = "Sẵn sàng! Chọn màu và tô lên các mặt.";
+    }, 50);
+
+    // Chọn màu trên bảng màu
+    document.querySelectorAll(".color-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".color-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedColor = btn.dataset.color;
+      };
+    });
+
+    // Vẽ 6 mặt
+    function render() {
+      document.querySelectorAll(".face").forEach(faceEl => {
+        const f = faceEl.dataset.face;
+        faceEl.innerHTML = "";
+        for (let i = 0; i < 9; i++) {
+          const s = document.createElement("div");
+          s.className = `sticker ${state[f][i]}`;
+          s.onclick = () => {
+            if (i === 4) return; // Cố định ô tâm
+            state[f][i] = selectedColor;
+            render();
+          };
+          faceEl.appendChild(s);
+        }
+      });
+    }
+    render();
+
+    function getStateString() {
+      return ORDER.map(f => state[f].join("")).join("");
+    }
+
+    function applyStringToState(str) {
+      let idx = 0;
+      for (const f of ORDER) {
+        for (let i = 0; i < 9; i++) {
+          state[f][i] = str[idx++];
+        }
+      }
+      render();
+    }
+
+    // Đặt lại
+    document.getElementById("resetBtn").onclick = () => {
+      ORDER.forEach(f => state[f] = Array(9).fill(f));
+      render();
+      document.getElementById("moves").textContent = "";
+      document.getElementById("status").textContent = "Đã đặt lại trạng thái ban đầu.";
+      document.getElementById("stepCtrl").style.display = "none";
+    };
+
+    // Xáo trộn
+    document.getElementById("scrambleBtn").onclick = () => {
+      const cube = Cube.random();
+      applyStringToState(cube.asString());
+      document.getElementById("moves").textContent = "";
+      document.getElementById("status").textContent = "Đã xáo trộn ngẫu nhiên! Bấm 'Giải ngay'.";
+      document.getElementById("stepCtrl").style.display = "none";
+    };
+
+    // Giải
+    document.getElementById("solveBtn").onclick = () => {
+      const status = document.getElementById("status");
+      const movesEl = document.getElementById("moves");
+      const str = getStateString();
+
+      // Kiểm tra mỗi màu phải có đúng 9 ô
+      for (const f of ORDER) {
+        const count = (str.match(new RegExp(f, "g")) || []).length;
+        if (count !== 9) {
+          status.textContent = `Lỗi: Mặt màu ${f} đang có ${count} ô (cần đúng 9 ô).`;
+          movesEl.textContent = "";
+          return;
+        }
+      }
+
+      try {
+        const cube = Cube.fromString(str);
+        if (cube.isSolved()) {
+          status.textContent = "Khối Rubik đã được giải sẵn rồi!";
+          movesEl.textContent = "";
+          document.getElementById("stepCtrl").style.display = "none";
+          return;
+        }
+        const solution = cube.solve();
+        moveList = solution.trim().split(/\s+/);
+        stepIdx = 0;
+        status.textContent = `Đã tìm thấy công thức (${moveList.length} bước):`;
+        movesEl.textContent = solution;
+        document.getElementById("stepCtrl").style.display = "block";
+        updateStep();
+      } catch (e) {
+        status.textContent = "Trạng thái màu không hợp lệ (có thể bạn tô nhầm 1 ô góc/cạnh).";
+        movesEl.textContent = "";
+        document.getElementById("stepCtrl").style.display = "none";
+      }
+    };
+
+    function updateStep() {
+      if (!moveList.length) return;
+      document.getElementById("stepText").textContent = `Bước ${stepIdx + 1}/${moveList.length}: ${moveList[stepIdx]}`;
+    }
+    document.getElementById("prevStep").onclick = () => {
+      if (stepIdx > 0) { stepIdx--; updateStep(); }
+    };
+    document.getElementById("nextStep").onclick = () => {
+      if (stepIdx < moveList.length - 1) { stepIdx++; updateStep(); }
+    };
+  </script>
+</body>
+</html>
